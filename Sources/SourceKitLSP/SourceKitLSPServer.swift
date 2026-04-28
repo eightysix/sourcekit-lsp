@@ -1144,7 +1144,8 @@ extension SourceKitLSPServer {
     if server.foldingRangeProvider?.isSupported == true {
       await registry.registerFoldingRangeIfNeeded(options: FoldingRangeOptions(), for: languages, server: self)
     }
-    if let semanticTokensOptions = server.semanticTokensProvider {
+    if var semanticTokensOptions = server.semanticTokensProvider {
+      semanticTokensOptions.legend = .sourceKitLSPLegend
       await registry.registerSemanticTokensIfNeeded(options: semanticTokensOptions, for: languages, server: self)
     }
     if let inlayHintProvider = server.inlayHintProvider, inlayHintProvider.isSupported {
