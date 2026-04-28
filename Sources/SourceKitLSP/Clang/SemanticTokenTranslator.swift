@@ -109,16 +109,41 @@ struct SemanticTokensLegendTranslator {
     self.tokenTypeFallbackIndex = UInt32(
       sourceKitLSPLegend.tokenTypes.firstIndex(of: SemanticTokenTypes.unknown.name) ?? 0
     )
+
+    let fallbackIdx = self.tokenTypeFallbackIndex
+    let transMappings = tokenTypeTranslations
+    let clangdTypes = clangdLegend.tokenTypes
+
+    logger.error("--- SEMANTIC TRANSLATOR INITIALIZED ---")
+    logger.error("SourceKit Fallback Index: \(fallbackIdx)")
+    for (idx, trans) in transMappings {
+      if case .translation(let to) = trans {
+        logger.error("Mapping Type Index: \(idx) -> \(to) (\(clangdTypes[Int(idx)]))")
+      } else {
+        logger.error("Mapping Type Index: \(idx) -> DOES NOT EXIST (\(clangdTypes[Int(idx)]))")
+      }
+    }
   }
 
   func translate(_ data: [UInt32]) -> [UInt32] {
     var data = data
     // Translate token types, which are at offset n + 3.
     for i in stride(from: 3, to: data.count, by: 5) {
+      let originalIdx = data[i]
+
       switch tokenTypeTranslations[data[i]] {
-      case .doesNotExistInSourceKitLSP: data[i] = tokenTypeFallbackIndex
-      case .translation(let translatedIndex): data[i] = translatedIndex
+      case .doesNotExistInSourceKitLSP:
+        data[i] = tokenTypeFallbackIndex
+        logger.error("TOKEN TRANSLATION FAILED: ClangIdx \(originalIdx) -> Fallback \(data[i])")
+      case .translation(let translatedIndex):
+        data[i] = translatedIndex
       case nil: break
+      }
+
+      if data[i - 1] > 10 && data[i - 1] < 50 {
+        logger.error(
+          "Translated Token: Len \(data[i - 1]), Type \(originalIdx)->\(data[i]), Modifiers \(data[i + 1])"
+        )
       }
     }
 
