@@ -945,6 +945,65 @@ final class SemanticTokensTests: XCTestCase {
     )
   }
 
+  func testClangDynamicSemanticTokensRegistrationUsesSourceKitLegend() async throws {
+    try await SkipUnless.sourcekitdHasSemanticTokensRequest()
+
+    let semanticTokensRegistrationReceived = self.expectation(
+      description: "Received semantic tokens dynamic registration"
+    )
+
+    var capabilities = ClientCapabilities()
+    capabilities.textDocument = TextDocumentClientCapabilities()
+    capabilities.textDocument?.semanticTokens = TextDocumentClientCapabilities.SemanticTokens(
+      dynamicRegistration: true,
+      requests: TextDocumentClientCapabilities.SemanticTokensRequestsClientCapabilities(
+        range: .bool(true),
+        full: .bool(true)
+      ),
+      tokenTypes: SemanticTokenTypes.all.map(\.name),
+      tokenModifiers: SemanticTokenModifiers.all.compactMap(\.name),
+      formats: [.relative]
+    )
+
+    let testClient = try await TestSourceKitLSPClient(
+      capabilities: capabilities,
+      usePullDiagnostics: false,
+      preInitialization: { client in
+        client.handleMultipleRequests { (request: RegisterCapabilityRequest) in
+          for registration in request.registrations where registration.method == SemanticTokensRegistrationOptions.method
+          {
+            guard case .dictionary(let registerOptions) = registration.registerOptions,
+              let semanticTokensRegistrationOptions = SemanticTokensRegistrationOptions(
+                fromLSPDictionary: registerOptions
+              )
+            else {
+              XCTFail("Received malformed semantic tokens registration options")
+              continue
+            }
+
+            XCTAssertEqual(
+              semanticTokensRegistrationOptions.semanticTokenOptions.legend.tokenTypes,
+              SemanticTokenTypes.all.map(\.name)
+            )
+            XCTAssertEqual(
+              semanticTokensRegistrationOptions.semanticTokenOptions.legend.tokenModifiers,
+              SemanticTokenModifiers.all.compactMap(\.name)
+            )
+            semanticTokensRegistrationReceived.fulfill()
+          }
+          return VoidResponse()
+        }
+      }
+    )
+
+    testClient.openDocument(
+      "int main() {}",
+      uri: DocumentURI(for: .cpp)
+    )
+
+    try await fulfillmentOfOrThrow([semanticTokensRegistrationReceived])
+  }
+
   func testImplicitCancellationOnEdit() async throws {
     let testClient = try await TestSourceKitLSPClient(
       hooks: Hooks(preHandleRequest: { request in
